@@ -901,19 +901,28 @@ def ransac(x1, x2, pMinSet, fitModel, residuals, threshold, P=0.999,
 
     k = 0
     while k < nAttempts:
+        # 1. RANDOM SAMPLE: pick s different matches at random
         sample = rng.choice(N, size=pMinSet, replace=False)
+        # 2. HYPOTHESIS: fit a model to ONLY those s matches
         model = fitModel(x1[:, sample], x2[:, sample])
         k += 1
-        if model is None:
+        if model is None:   # degenerate sample
             continue
-        inliers = residuals(model, x1, x2) < threshold
-        nVotes = int(np.sum(inliers))
-
+        # 3. EVALUATE: measure how well EVERY match fits this model
+        inliers = residuals(model, x1, x2) < threshold # one error per match # True/False per match 
+        # 4. VOTE: count the matches that agree
+        nVotes = int(np.sum(inliers))                  
+        # 5. KEEP THE BEST
         if nVotes > bestVotes:
             if nStore > 0:
                 history.append({'sample': sample, 'inliers': inliers,
                                 'nVotes': nVotes, 'iteration': k})
             bestVotes, bestModel, bestInliers = nVotes, model, inliers
+            # 6. ADAPT: with a better inlier estimate, we may need fewer iterations
+            # w <- votes / N                                  # estimated inlier ratio
+            # m <- log(1 - P) / log(1 - w^s)                  # iterations needed
+            # maxIterations <- min(20000, m)  
+            #           
             # Adaptive number of attempts with the current inlier ratio
             nAttempts = min(maxAttempts, nRansacAttempts(nVotes / N, pMinSet, P))
 
@@ -921,6 +930,10 @@ def ransac(x1, x2, pMinSet, fitModel, residuals, threshold, P=0.999,
         history = [history[i] for i in np.linspace(0, len(history) - 1, nStore).astype(int)]
     print(f'  RANSAC: {k} attempts, {bestVotes}/{N} inliers ({100 * bestVotes / N:.1f} %)')
     return bestModel, bestInliers, history
+    #The idea in one sentence:
+    #Guess from a few random matches, check the guess against all of them, repeat, 
+    # and keep the guess most matches agree with. Outliers can't spoil the result, 
+    # because a guess built from an outlier simply gets few votes.
 
 
 #***********************************************************************
