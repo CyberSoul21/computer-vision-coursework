@@ -1,0 +1,6 @@
+{
+  "python.defaultInterpreterPath": "/home/javier/venvs/computerVision/bin/python",
+  "python.analysis.extraPaths": [
+    "/home/javier/Documents/CV_2026/computer-vision-coursework/labs"
+  ]
+}

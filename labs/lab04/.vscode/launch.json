@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Python: Current File",
+      "type": "debugpy",
+      "python": "/home/javier/venvs/computerVision/bin/python",
+      "request": "launch",
+      "program": "${file}",
+      "console": "integratedTerminal",
+      "cwd": "${fileDirname}",
+      "justMyCode": true,
+      "envFile": "${workspaceFolder}/.env",
+      "env": { "PYTHONPATH": "${fileDirname}/.." }
+    }
+  ]
+}

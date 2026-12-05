@@ -34,7 +34,7 @@ def resLineFitting(Op,xData):
     res = res.flatten()
     return res
 
-def drawLine(l,strFormat,lWidth):
+def drawLine(l,strFormat,lWidth) -> None:
     """
     Draw a line
     -input:
@@ -78,7 +78,7 @@ if __name__ == '__main__':
     mu = np.arange(-1000, 1000, 100)
     inliersSigma = 30 #Standard deviation of inliers
     xInliersGT = x_l0 + np.array([[0, -1, 0], [1, 0, 0], [0, 0, 0]]) @ (l_GTNorm * mu) + np.diag([1, 1, 0]) @ np.random.normal(0, inliersSigma, (3, len(mu)))
-    nInliers = len(mu)
+    nInliers: int = len(mu)
 
     # Generating uniformly random points as outliers
     nOutliers = 2
@@ -97,7 +97,7 @@ if __name__ == '__main__':
     dIniGT = -l_GTNorm[2]
 
     #Op = [thetaGT.squeeze(), dIni.dIniGT()]
-    Op = [0, 0]
+    Op: list[int] = [0, 0]
     res = resLineFitting(Op, xData)
 
     # Optimization with L2 norm and Levenberg-Marquardt
