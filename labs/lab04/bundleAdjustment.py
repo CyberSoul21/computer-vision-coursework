@@ -423,3 +423,70 @@ if __name__ == '__main__':
     x2_opt = projectPoints(P2_opt, X1_opt_h)
 
     plot2DPoints(image1,image2,x1Data,x2Data,x1_opt,x2_opt,'Projected (Optimized)','Optimized Residuals')
+
+    
+    print("\nSTEP 5: 3D Visualization...")
+    print("-" * 70)
+
+    fig = plt.figure(figsize=(12, 10))
+    ax = fig.add_subplot(111, projection='3d')
+    
+    # Camera 1 (origin)
+    T_1 = np.eye(4)
+    drawRefSystem(ax, T_1, '-', 'C1')
+
+    #The docstring of drawRefSystem says it takes T_w_c, 
+    # "reference system C seen from W". 
+    # In this plot the reference frame is camera 1, so it needs T_c1_c2. 
+    T_12_init = np.linalg.inv(T_21_init)
+    T_12_opt = np.linalg.inv(T_21_opt)
+    #Scale of C2_init: 
+    # T_21_init still has a unit-norm translation, 
+    # because only the optimized result was scaled
+    T_12_init_s = T_12_init.copy()
+    T_12_init_s[:3, 3] *= normal_t12
+    
+    # Camera 2 (init)
+    drawRefSystem(ax, T_12_init_s, '-', 'C2_init')    
+    # Camera 2 (optimized)
+    drawRefSystem(ax, T_12_opt, '--', 'C2_opt')
+
+
+    
+    # 3D points (optimized)
+    ax.scatter(X1_opt[0, :], X1_opt[1, :], X1_opt[2, :], 
+               c='blue', marker='o', label='Optimized points')
+    
+    # Ground truth for comparison (transform to camera 1 frame)
+    T_12_GT = np.linalg.inv(T_w_c1) @ T_w_c2 # = T_c1_w @ T_w_c2 = T_c1_c2
+    # Camera 2 (GT)
+    drawRefSystem(ax, T_12_GT, '-', 'C2_GT')
+    #T_12_GT: the inner indices match (w, w), so this is T_c1_c2, 
+    # the pose of camera 2 seen from camera 1. 
+    # That is exactly what drawRefSystem expects.
+
+    X1_GT = np.linalg.inv(T_w_c1) @ X_w      # world → camera 1
+    X1_GT = X1_GT[:3, :] / X1_GT[3, :]       # back to 3xN
+    
+    ax.scatter(X1_GT[0, :], X1_GT[1, :], X1_GT[2, :], 
+               c='black', marker='^', alpha=0.5, label='Ground truth')
+    
+    # Initial points (from the essential matrix): scale from "baseline = 1" units to metres
+    X1_init_s = X1_init * normal_t12
+    ax.scatter(X1_init_s[0, :], X1_init_s[1, :], X1_init_s[2, :],
+               c='red', marker='^', alpha=0.5, label='Initial points')
+    
+    ax.set_xlabel('X')
+    ax.set_ylabel('Y')
+    ax.set_zlabel('Z')
+    ax.legend()
+    ax.set_title('3D Reconstruction - Bundle Adjustment Result')
+    
+    plt.savefig(outPutPath + '02_3d_reconstruction.png', dpi=150, bbox_inches='tight')
+    print("* Saved: 02_3d_reconstruction.png")
+    plt.show()
+    
+    print("\n" + "=" * 70)
+    print("BUNDLE ADJUSTMENT COMPLETED!")
+    print("=" * 70)
+    input()    
