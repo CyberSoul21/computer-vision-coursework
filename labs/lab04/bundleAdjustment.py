@@ -215,4 +215,6 @@ if __name__ == '__main__':
     # Export optimized 3D points (homogeneous 4xN, camera 1 frame, metres)
     np.savetxt(DATA_LAB + 'X1_opt.txt', X1_opt)
     print("* Saved: X1_opt.txt")
+    np.savetxt(DATA_LAB + 'T_21_opt.txt', T_21_opt)
+    print("* Saved: T_21_opt.txt")
     #input()    

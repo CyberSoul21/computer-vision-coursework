@@ -1166,6 +1166,21 @@ def unitVectorFromAngles(theta):
                   [np.sin(elevation)]])
     return u / np.linalg.norm(u)
 
+def anglesFromUnitVector(t):
+    """
+    Get the two angles (azimuth, elevation) of a direction vector.
+    Inverse of unitVectorFromAngles.
+    -input:
+        t: (3,) or (3x1) vector (any norm)
+    -output:
+        angles: (2,) [azimuth, elevation]
+    """
+    t = np.asarray(t, dtype=float).flatten()
+    t = t / np.linalg.norm(t)
+    azimuth = np.arctan2(t[1], t[0])
+    elevation = np.arcsin(np.clip(t[2], -1.0, 1.0))
+    return np.array([azimuth, elevation])
+
 
 def resBundleProjection(Op, x1Data, x2Data, K_c, nPoints):
     """
@@ -1368,6 +1383,265 @@ def bundleAdjustment(x1Data, x2Data, K_c, T_21_init, X1_init, normal_t12):
 #########################################################################
 #--Lab 05--
 #########################################################################
+def kannalaBrandtProjection(X: np.ndarray, K: np.ndarray, D: np.ndarray) -> np.ndarray:
+    """
+    Project 3D points (camera frame) with the Kannala-Brandt fisheye model.
+
+        phi   = atan2(y, x)
+        theta = atan2(sqrt(x^2 + y^2), z)
+        d     = theta + k1 theta^3 + k2 theta^5 + k3 theta^7 + k4 theta^9
+        u     = K [d cos(phi), d sin(phi), 1]^T
+
+    Args:
+        X: 3xN or 4xN (homogeneous) points in camera coordinates.
+        K: 3x3 intrinsic matrix.
+        D: distortion coefficients, [k1, k2, k3, k4] = D[0:4].
+
+    Returns:
+        u: 3xN homogeneous pixel coordinates (last row = 1).
+    """
+    X = np.asarray(X, dtype=float).reshape(X.shape[0], -1)
+    if X.shape[0] == 4:
+        X = X[:3, :] / X[3, :]           # dehomogenize
+    k1, k2, k3, k4 = np.asarray(D, dtype=float).ravel()[:4]
+
+    x, y, z = X[0, :], X[1, :], X[2, :]
+    phi = np.arctan2(y, x)
+    theta = np.arctan2(np.sqrt(x**2 + y**2), z)
+    d = theta + k1*theta**3 + k2*theta**5 + k3*theta**7 + k4*theta**9
+
+    xc = np.vstack((d * np.cos(phi), d * np.sin(phi), np.ones_like(d)))
+    u = K @ xc
+    return u
+
+
+def kannalaBrandtUnprojection(u: np.ndarray, K: np.ndarray, D: np.ndarray) -> np.ndarray:
+    """
+    Unproject pixels to unit rays (camera frame) with the Kannala-Brandt model.
+
+        [xc, yc, 1]^T = K^-1 u
+        d   = sqrt(xc^2 + yc^2),  phi = atan2(yc, xc)
+        theta: real positive root of k4 t^9 + k3 t^7 + k2 t^5 + k1 t^3 + t - d = 0
+        v   = [sin(theta) cos(phi), sin(theta) sin(phi), cos(theta)]^T
+
+    Args:
+        u: 2xN or 3xN (homogeneous) pixel coordinates.
+        K: 3x3 intrinsic matrix.
+        D: distortion coefficients, [k1, k2, k3, k4] = D[0:4].
+
+    Returns:
+        v: 3xN unit direction vectors in camera coordinates.
+    """
+    u = np.asarray(u, dtype=float).reshape(u.shape[0], -1)
+    if u.shape[0] == 2:
+        u = np.vstack((u, np.ones((1, u.shape[1]))))
+    k1, k2, k3, k4 = np.asarray(D, dtype=float).ravel()[:4]
+
+    xc = np.linalg.inv(K) @ (u / u[2, :])
+    d = np.sqrt(xc[0, :]**2 + xc[1, :]**2)
+    phi = np.arctan2(xc[1, :], xc[0, :])
+
+    theta = np.zeros_like(d)
+    for i in range(d.size):
+        # polynomial coefficients from theta^9 down to theta^0
+        coeffs = [k4, 0, k3, 0, k2, 0, k1, 0, 1, -d[i]]
+        roots = np.roots(coeffs)
+        real = roots[np.abs(roots.imag) < 1e-8].real
+        real = real[real >= 0]
+        # several real roots may exist: the physical one is closest to d (theta ~ d)
+        theta[i] = real[np.argmin(np.abs(real - d[i]))] if real.size else d[i]
+
+    v = np.vstack((np.sin(theta) * np.cos(phi),
+                   np.sin(theta) * np.sin(phi),
+                   np.cos(theta)))
+    return v
+
+
+def planesFromRay(v: np.ndarray):
+    """
+    Two orthogonal planes through the camera center that contain each ray.
+
+        Pi_sym  = [-vy,     vx,     0,           0]^T
+        Pi_perp = [-vz*vx, -vz*vy,  vx^2 + vy^2, 0]^T
+
+    Their intersection is the ray itself.
+
+    Args:
+        v: 3xN ray directions in camera coordinates.
+
+    Returns:
+        Pi_sym, Pi_perp: 4xN planes (one column per ray) in camera coordinates.
+    """
+    v = np.asarray(v, dtype=float).reshape(3, -1)
+    vx, vy, vz = v[0, :], v[1, :], v[2, :]
+    zeros = np.zeros_like(vx)
+    Pi_sym = np.vstack((-vy, vx, zeros, zeros))
+    Pi_perp = np.vstack((-vz * vx, -vz * vy, vx**2 + vy**2, zeros))
+    return Pi_sym, Pi_perp
+
+
+def triangulateRaysPlanes(v1: np.ndarray, v2: np.ndarray,
+                          T_wc1: np.ndarray, T_wc2: np.ndarray) -> np.ndarray:
+    """
+    Triangulate 3D points from two calibrated rays using planes.
+
+    Each ray gives two planes (planesFromRay) in its camera frame. They are
+    transferred to W with Pi_w = T_cw^T Pi_c, stacked into a 4x4 matrix A and
+    the point is the solution of A X_w = 0 (last right singular vector).
+
+    Args:
+        v1, v2: 3xN rays in camera 1 and camera 2 coordinates.
+        T_wc1, T_wc2: 4x4 poses of camera 1 and 2 with respect to W.
+
+    Returns:
+        X_w: 4xN homogeneous 3D points in W (last row = 1).
+    """
+    T_c1w = invert_transform(T_wc1)
+    T_c2w = invert_transform(T_wc2)
+
+    Pi1_sym, Pi1_perp = planesFromRay(v1)
+    Pi2_sym, Pi2_perp = planesFromRay(v2)
+
+    # planes expressed in W
+    Pi1_sym, Pi1_perp = T_c1w.T @ Pi1_sym, T_c1w.T @ Pi1_perp
+    Pi2_sym, Pi2_perp = T_c2w.T @ Pi2_sym, T_c2w.T @ Pi2_perp
+
+    nPoints = Pi1_sym.shape[1]
+    X_w = np.zeros((4, nPoints))
+    for i in range(nPoints):
+        A = np.vstack((Pi1_sym[:, i], Pi1_perp[:, i],
+                       Pi2_sym[:, i], Pi2_perp[:, i]))
+        _, _, Vt = np.linalg.svd(A)
+        X = Vt[-1, :]
+        X_w[:, i] = X / X[3]
+    return X_w
+
+
+def kannalaBrandtReprojectionError(K: np.ndarray, D: np.ndarray, T_wc: np.ndarray,
+                                   X_w: np.ndarray, x: np.ndarray):
+    """
+    Reprojection error of 3D points in a Kannala-Brandt camera.
+
+    Args:
+        K, D: intrinsics and distortion coefficients of the camera.
+        T_wc: 4x4 pose of the camera with respect to W.
+        X_w: 4xN homogeneous 3D points in W.
+        x: 2xN or 3xN observed pixels.
+
+    Returns:
+        err: N array with the euclidean error of each point in pixels.
+        x_proj: 3xN projected pixels.
+    """
+    X_c = invert_transform(T_wc) @ X_w
+    x_proj = kannalaBrandtProjection(X_c, K, D)
+    err = np.linalg.norm(x_proj[:2, :] - x[:2, :], axis=0)
+    return err, x_proj
+
+
+def resBundleFisheyeStereo(Op, x1Data, x2Data, x3Data, x4Data,
+                           K_1, D1, K_2, D2, T_wc1, T_wc2, nPoints):
+    """
+    Residual function for bundle adjustment with a calibrated fisheye stereo
+    rig observed in two poses (A and B) -> 4 Kannala-Brandt cameras.
+
+    -input:
+      Op: Optimization parameters vector
+          - Op[0:3]: theta (so(3) parameterization of R_wAwB)
+          - Op[3:6]: t_wAwB (translation of W_B w.r.t. W_A, metric)
+          - Op[6:]:  X (3D points in W_A, flattened as [X..., Y..., Z...])
+      x1Data, x2Data: (3xN) points of camera 1 and 2 in pose A
+      x3Data, x4Data: (3xN) points of camera 1 and 2 in pose B
+      K_1, D1, K_2, D2: intrinsics and Kannala-Brandt coefficients
+      T_wc1, T_wc2: (4x4) extrinsics of the stereo rig (fixed)
+      nPoints: Number of points
+
+    -output:
+      res: residuals vector (8*nPoints,)
+           For each point: [x1, y1, x2, y2, x3, y3, x4, y4] residuals
+    """
+    # ########################################
+    # 1. EXTRACT PARAMETERS FROM Op
+    # ########################################
+    T_wAwB = assemble_transform(thetaToRotationMatrix(Op[0:3]), Op[3:6])
+    T_wBwA = invert_transform(T_wAwB)
+    X = np.vstack((Op[6:].reshape(3, nPoints), np.ones((1, nPoints))))  # 4xN in W_A
+
+    T_c1w = invert_transform(T_wc1)
+    T_c2w = invert_transform(T_wc2)
+
+    # ########################################
+    # 2. PROJECT 3D POINTS TO THE 4 CAMERAS
+    # ########################################
+    x1_proj = kannalaBrandtProjection(T_c1w @ X, K_1, D1)
+    x2_proj = kannalaBrandtProjection(T_c2w @ X, K_2, D2)
+    x3_proj = kannalaBrandtProjection(T_c1w @ T_wBwA @ X, K_1, D1)
+    x4_proj = kannalaBrandtProjection(T_c2w @ T_wBwA @ X, K_2, D2)
+
+    # ########################################
+    # 3. COMPUTE RESIDUALS
+    # ########################################
+    res = np.vstack((x1Data[:2, :] - x1_proj[:2, :],
+                     x2Data[:2, :] - x2_proj[:2, :],
+                     x3Data[:2, :] - x3_proj[:2, :],
+                     x4Data[:2, :] - x4_proj[:2, :]))   # 8xN
+    return res.T.flatten()                               # point by point
+
+
+def bundleAdjustmentFisheyeStereo(x1Data, x2Data, x3Data, x4Data,
+                                  K_1, D1, K_2, D2, T_wc1, T_wc2,
+                                  T_wAwB_init, X_init):
+    """
+    Bundle adjustment of the rig pose T_wAwB and the 3D points (4 fisheye cameras).
+    The scale is fixed by the calibrated stereo baseline, so t_wAwB is metric
+    and no normalization/rescaling is needed (unlike the monocular lab 4 BA).
+
+    -input:
+      x1Data..x4Data: (3xN) observed points (cam1 A, cam2 A, cam1 B, cam2 B)
+      K_1, D1, K_2, D2: intrinsics and Kannala-Brandt coefficients
+      T_wc1, T_wc2: (4x4) extrinsics of the stereo rig
+      T_wAwB_init: (4x4) seed of the pose of W_B w.r.t. W_A
+      X_init: (3xN) or (4xN) initial 3D points in W_A
+
+    -output:
+      T_wAwB_opt: (4x4) optimized pose
+      X_opt: (4xN) optimized 3D points in W_A
+      res_initial: Initial residuals
+      res_final: Final residuals
+    """
+    nPoints = x1Data.shape[1]
+
+    # ########################################
+    # 1. PREPARE INITIAL PARAMETERS
+    # ########################################
+    theta_init = rotationMatrixToTheta(T_wAwB_init[:3, :3])
+    t_init = T_wAwB_init[:3, 3]
+    Op_init = np.hstack((theta_init, t_init, X_init[:3, :].flatten()))
+
+    print(f"Initial parameters: {len(Op_init)} values")
+    print(f"  - Rotation (theta): 3 parameters")
+    print(f"  - Translation: 3 parameters")
+    print(f"  - 3D points: {3 * nPoints} parameters")
+    print(f"Residuals: {8 * nPoints} values (4 cameras x 2 coordinates x {nPoints} points)")
+    print()
+
+    args = (x1Data, x2Data, x3Data, x4Data, K_1, D1, K_2, D2, T_wc1, T_wc2, nPoints)
+
+    # ########################################
+    # 2. OPTIMIZATION
+    # ########################################
+    res_initial = resBundleFisheyeStereo(Op_init, *args)
+    result = scOptim.least_squares(resBundleFisheyeStereo, Op_init, args=args, method='lm')
+    res_final = result.fun
+    print(f"Optimization: {result.message} (nfev = {result.nfev})")
+
+    # ########################################
+    # 3. EXTRACT OPTIMIZED PARAMETERS
+    # ########################################
+    Op_opt = result.x
+    T_wAwB_opt = assemble_transform(thetaToRotationMatrix(Op_opt[0:3]), Op_opt[3:6])
+    X_opt = np.vstack((Op_opt[6:].reshape(3, nPoints), np.ones((1, nPoints))))
+
+    return T_wAwB_opt, X_opt, res_initial, res_final
 
 
 
