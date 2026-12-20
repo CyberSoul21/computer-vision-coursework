@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Environments / editor
+.venv/
+venv/
+.env
+
+# Model weights (downloaded automatically by LightGlue / VGGT)
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+
+# Large intermediate results (regenerate with main.py)
+results/**/*.npz
+results/**/*.npy
+results/**/*.pkl
+results/s13_colmap/database.db
+results/s13_colmap/database.db-*
+results/s13_colmap/sparse/
+results/s13_colmap/dense/
+results/s14_vggt/*.ply
+
+# Keep figures and tables (useful for the slides)
+!results/**/*.png
+!results/tables/*.csv
+
+# OS
+.DS_Store

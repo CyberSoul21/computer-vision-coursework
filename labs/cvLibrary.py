@@ -1406,8 +1406,8 @@ def kannalaBrandtProjection(X: np.ndarray, K: np.ndarray, D: np.ndarray) -> np.n
     k1, k2, k3, k4 = np.asarray(D, dtype=float).ravel()[:4]
 
     x, y, z = X[0, :], X[1, :], X[2, :]
-    phi = np.arctan2(y, x)
     theta = np.arctan2(np.sqrt(x**2 + y**2), z)
+    phi = np.arctan2(y, x)
     d = theta + k1*theta**3 + k2*theta**5 + k3*theta**7 + k4*theta**9
 
     xc = np.vstack((d * np.cos(phi), d * np.sin(phi), np.ones_like(d)))
