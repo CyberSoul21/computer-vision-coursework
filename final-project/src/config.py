@@ -37,3 +37,14 @@ LG_FILTER_THRESHOLD    = 0.05#0.1     # LightGlue: minimum match confidence (def
 RAYS_PLOT_IMAGE = 0      # image shown in rays3D.png (0 = old image)
 RAYS_PLOT_N     = 300    # rays drawn in 3D (random subset with SEED, so the plot is readable)
 PINHOLE_REF_DEG = 45     # half-angle of the reference cone (roughly a normal pinhole camera)
+
+# ------------------------------------------------------------------ s04 essential matrix
+ESS_THRESHOLD_PX      = 2.0    # RANSAC inlier threshold, in pixels at the image centre
+                               # (converted to radians: thr = ESS_THRESHOLD_PX / fx)
+ESS_RANSAC_P          = 0.999  # probability of drawing one outlier-free sample
+ESS_MAX_ATTEMPTS      = 20000
+MIN_PAIR_INLIERS      = 30     # below this, a pair is not an edge of the match graph
+INIT_MIN_INLIERS      = 100    # initial pair: minimum inliers ...
+INIT_MIN_PARALLAX_DEG = 2.0    # ... and minimum median parallax (deg)
+N_SHUFFLES            = 10     # old-new diagnostic: shuffled runs for the chance level
+N_EPIPOLAR_CURVES     = 10     # curves drawn in initPair_epipolar.png
