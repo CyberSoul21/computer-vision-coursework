@@ -25,3 +25,15 @@ def stepDir(name):
 
 # ------------------------------------------------------------------ general
 SEED = 0                    # every random process (RANSAC) uses it -> reproducible
+
+# ------------------------------------------------------------------ s02 matching
+SP_MAX_KEYPOINTS       = 2048    # SuperPoint: max keypoints per image
+SP_DETECTION_THRESHOLD = 0.0001#0.0005  # SuperPoint default
+SP_RESIZE              = 1350#1024    # long edge used by SuperPoint; keypoints are mapped
+                                 # back to full resolution (1350x1012) by LightGlue
+LG_FILTER_THRESHOLD    = 0.05#0.1     # LightGlue: minimum match confidence (default)
+
+# ------------------------------------------------------------------ s03 unprojection
+RAYS_PLOT_IMAGE = 0      # image shown in rays3D.png (0 = old image)
+RAYS_PLOT_N     = 300    # rays drawn in 3D (random subset with SEED, so the plot is readable)
+PINHOLE_REF_DEG = 45     # half-angle of the reference cone (roughly a normal pinhole camera)
