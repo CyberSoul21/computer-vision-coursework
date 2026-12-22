@@ -6,6 +6,7 @@ Built on top of cvLibrary.py (the lab library): lab functions are reused,
 not copied. Each function says which lab method it adapts.
 """
 import numpy as np
+import scipy.optimize as scOptim
 
 import cvLibrary as cvl
 
@@ -265,3 +266,46 @@ def angularResiduals(X_w, T_w_c, v):
     X_c = cvl.invert_transform(T_w_c) @ X_w
     c = np.sum(X_c[:3] * v, axis=0) / np.linalg.norm(X_c[:3], axis=0)
     return np.arccos(np.clip(c, -1.0, 1.0))
+
+
+# Two-view fisheye bundle adjustment (Lab 5 projection, Lab 4 unit baseline)
+
+def resBundleFisheye(Op, x1Data, x2Data, K, D, nPoints):
+    """Pixel residuals ordered as [du1, dv1, du2, dv2] for each point."""
+    R_21 = cvl.thetaToRotationMatrix(Op[:3])
+    t_21 = cvl.unitVectorFromAngles(Op[3:5])
+    T_21 = cvl.assemble_transform(R_21, t_21)
+    X = np.vstack((Op[5:].reshape(3, nPoints), np.ones(nPoints)))
+
+    # Camera 1 defines the world frame.
+    x1Proj = cvl.kannalaBrandtProjection(X, K, D)
+    x2Proj = cvl.kannalaBrandtProjection(T_21 @ X, K, D)
+
+    res = np.vstack((x1Data[:2] - x1Proj[:2], x2Data[:2] - x2Proj[:2]))
+    return res.T.flatten()
+
+
+def bundleAdjustmentFisheye(x1Data, x2Data, K, D, T_21_init, X_init):
+    """Refine the relative pose and 3D points with fixed calibration and unit baseline."""
+    nPoints = x1Data.shape[1]
+    if nPoints < 5 or x2Data.shape[1] != nPoints or X_init.shape[1] != nPoints:
+        raise ValueError('BA needs at least five corresponding points in both views.')
+    if not np.isclose(np.linalg.norm(T_21_init[:3, 3]), 1.0):
+        raise ValueError('The initial map must use a unit baseline.')
+
+    # Three rotation parameters, two translation angles and 3N coordinates.
+    theta = cvl.rotationMatrixToTheta(T_21_init[:3, :3])
+    angles = cvl.anglesFromUnitVector(T_21_init[:3, 3])
+    Op_init = np.hstack((theta, angles, X_init[:3].flatten()))
+
+    args = (x1Data, x2Data, K, D, nPoints)
+    res_initial = resBundleFisheye(Op_init, *args)
+    result = scOptim.least_squares(resBundleFisheye, Op_init, args=args, method='lm')
+    if not result.success:
+        raise RuntimeError(result.message)
+
+    R_opt = cvl.thetaToRotationMatrix(result.x[:3])
+    t_opt = cvl.unitVectorFromAngles(result.x[3:5])
+    T_21_opt = cvl.assemble_transform(R_opt, t_opt)
+    X_opt = np.vstack((result.x[5:].reshape(3, nPoints), np.ones(nPoints)))
+    return T_21_opt, X_opt, res_initial, result.fun

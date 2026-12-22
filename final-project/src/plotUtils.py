@@ -377,7 +377,7 @@ def plotInitialPair(X, T_w_c1, T_w_c2, triAng, names, i0, j0, fileName):
 
 # s07_triangulation
 
-def plotMap(X, Xrej, triAng, T_w_c, names, fileName):
+def plotMap(X, Xrej, triAng, T_w_c, names, fileName, title='Initial map'):
     fig = plt.figure(figsize=(8, 7))
     ax = fig.add_subplot(projection='3d')
     for k, T in T_w_c.items():
@@ -387,12 +387,13 @@ def plotMap(X, Xrej, triAng, T_w_c, names, fileName):
     sc = ax.scatter(*X[:3], s=5, c=triAng, cmap='viridis', label='kept')
     fig.colorbar(sc, ax=ax, shrink=0.6, label='triangulation angle (deg)')
     setAxes3D(ax, X, list(T_w_c.values()))
-    ax.set_title(f'Initial map: {X.shape[1]} points, {Xrej.shape[1]} rejected')
+    ax.set_title(f'{title}: {X.shape[1]} points, {Xrej.shape[1]} rejected')
     ax.legend()
     return saveFigure(fig, fileName)
 
 
-def plotReprojection(X_w, T_w_c, kpIdx, xData, images, K, D, names, fileName):
+def plotReprojection(X_w, T_w_c, kpIdx, xData, images, K, D, names, fileName,
+                     title='Reprojection of the initial map (Kannala-Brandt)'):
     """Observed keypoints (circles) vs KB projection of the triangulated points (+)."""
     cams = list(T_w_c)
     fig, axs = plt.subplots(1, len(cams), figsize=(7 * len(cams), 5.5), squeeze=False)
@@ -405,5 +406,20 @@ def plotReprojection(X_w, T_w_c, kpIdx, xData, images, K, D, names, fileName):
         ax.set_title(names[k])
         ax.axis('off')
     axs[0][0].legend(loc='lower left')
-    fig.suptitle('Reprojection of the initial map (Kannala-Brandt)')
+    fig.suptitle(title)
+    return saveFigure(fig, fileName)
+
+
+# s08_bundle_adjustment
+
+def plotBAErrors(errBefore, errAfter, fileName):
+    """Compare Euclidean pixel errors using the same histogram bins."""
+    fig, ax = plt.subplots(figsize=(8, 5))
+    bins = np.histogram_bin_edges(np.hstack((errBefore, errAfter)), bins=30)
+    ax.hist(errBefore, bins=bins, alpha=0.6, color='tomato', label='Before BA')
+    ax.hist(errAfter, bins=bins, alpha=0.6, color='steelblue', label='After BA')
+    ax.set_xlabel('Reprojection error (px)')
+    ax.set_ylabel('Number of observations')
+    ax.set_title('Two-view fisheye bundle adjustment')
+    ax.legend()
     return saveFigure(fig, fileName)
