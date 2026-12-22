@@ -28,9 +28,11 @@ def essentialFromRays(v1, v2):
          E_21: (3x3) essential matrix (unit Frobenius norm), or None if the
                sample is degenerate (rank(A) < 8).
     """
+    if v1.shape[1] < 8:
+        return None
     A = np.einsum('in,jn->nij', v2, v1).reshape(-1, 9)   # row k = kron(v2_k, v1_k)
     _, S, Vt = np.linalg.svd(A)
-    if S[min(7, len(S) - 1)] < 1e-12:                    # degenerate sample
+    if S[7] < 1e-12:                    # degenerate sample
         return None
     E = Vt[-1].reshape(3, 3)
 
@@ -55,9 +57,12 @@ def essentialResidualsRays(E_21, v1, v2):
     """
     n2 = E_21 @ v1
     n1 = E_21.T @ v2
-    s2 = np.abs(np.sum(v2 * n2, axis=0)) / np.linalg.norm(n2, axis=0)
-    s1 = np.abs(np.sum(v1 * n1, axis=0)) / np.linalg.norm(n1, axis=0)
-    return 0.5 * (np.arcsin(np.clip(s1, 0, 1)) + np.arcsin(np.clip(s2, 0, 1)))
+    # At an epipole the plane is undefined. Reject that observation.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        s2 = np.abs(np.sum(v2 * n2, axis=0)) / np.linalg.norm(n2, axis=0)
+        s1 = np.abs(np.sum(v1 * n1, axis=0)) / np.linalg.norm(n1, axis=0)
+    error = 0.5 * (np.arcsin(np.clip(s1, 0, 1)) + np.arcsin(np.clip(s2, 0, 1)))
+    return np.where(np.isfinite(s1) & np.isfinite(s2), error, np.inf)
 
 
 def ransacEssentialRays(v1, v2, threshold, P=0.999, maxAttempts=20000, seed=0):
@@ -105,7 +110,7 @@ def rotationFromRays(v1, v2):
 
 def parallaxAngles(v1, v2):
     """
-    Parallax of each match: angle (deg) between v2 and R_21 v1 after removing the
+    Approximate parallax of each match: angle (deg) between v2 and R_21 v1 after removing the
     best pure rotation. A pure rotation gives ~0 for every match (no baseline,
     no triangulation); a translation leaves angles that depend on the depth.
      -output:
@@ -202,6 +207,13 @@ def buildTracks(pairInliers, nImages):
 #########################################################################
 #--Relative pose and two-view triangulation with rays (step 6)
 #########################################################################
+def positiveDepth(X_c, rays):
+    """Finite points on the forward half of their observed rays."""
+    with np.errstate(invalid='ignore'):
+        depth = np.sum(X_c[:3] * rays, axis=0)
+    return np.isfinite(depth) & (depth > 0)
+
+
 def recoverPoseFromRays(E_21, v1, v2):
     """
     Relative pose from E with rays (adapts Lab 3 recoverPoseFromEssential).
@@ -215,20 +227,18 @@ def recoverPoseFromRays(E_21, v1, v2):
          E_21: (3x3) essential matrix (v2^T E_21 v1 = 0).
          v1, v2: (3xN) unit rays of the inlier matches.
      -output:
-         T_21: (4x4) T_c2_c1 of the chosen candidate, ||t|| = 1.
-         X_c1: (4xN) triangulated points in camera 1 (homogeneous).
-         inFront: (N,) bool, points in front of both cameras.
+         best: index of the candidate with the most positive depths.
          candidates: list of the 4 (T_21, X_c1, inFront), for the figure and table.
     """
     candidates = []
     for T in cvl.decomposeEssential(E_21):
-        X = cvl.triangulateRaysPlanes(v1, v2, np.eye(4), cvl.invert_transform(T))
-        X_c2 = T @ X
-        inFront = (np.sum(X[:3] * v1, axis=0) > 0) & (np.sum(X_c2[:3] * v2, axis=0) > 0)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            X = cvl.triangulateRaysPlanes(v1, v2, np.eye(4), cvl.invert_transform(T))
+            X_c2 = T @ X
+        inFront = positiveDepth(X, v1) & positiveDepth(X_c2, v2)
         candidates.append((T, X, inFront))
     best = int(np.argmax([c[2].sum() for c in candidates]))
-    T_21, X_c1, inFront = candidates[best]
-    return T_21, X_c1, inFront, candidates
+    return best, candidates
 
 
 def triangulationAngles(X_w, T_w_c1, T_w_c2):
@@ -255,76 +265,3 @@ def angularResiduals(X_w, T_w_c, v):
     X_c = cvl.invert_transform(T_w_c) @ X_w
     c = np.sum(X_c[:3] * v, axis=0) / np.linalg.norm(X_c[:3], axis=0)
     return np.arccos(np.clip(c, -1.0, 1.0))
-
-
-#########################################################################
-#--Map: triangulation of tracks with N views (step 7, reused in step 10)
-#########################################################################
-def trackRays(tracks, trackIds, cams, v):
-    """
-    Rays of some tracks in some cameras.
-     -input:
-         tracks: (nTracks x nImages) keypoint index per image, -1 = not seen (step 5).
-         trackIds: (N,) rows of tracks to use.
-         cams: list of n image indices.
-         v: list of (3xN_i) rays per image (step 3).
-     -output:
-         vList: list of n (3xN) rays (zero column where the track is not seen).
-         valid: (n x N) bool, track seen in that camera.
-    """
-    vList, valid = [], []
-    for k in cams:
-        idx = tracks[trackIds, k]
-        ok = idx >= 0
-        vk = np.zeros((3, len(trackIds)))
-        vk[:, ok] = v[k][:, idx[ok]]
-        vList.append(vk)
-        valid.append(ok)
-    return vList, np.array(valid)
-
-
-def triangulateRaysPlanesN(vList, T_list, valid):
-    """
-    N-view version of Lab 5 cvl.triangulateRaysPlanes. Each observing camera gives
-    the two planes of its ray (cvl.planesFromRay), moved to W with Pi_w = T_cw^T Pi_c;
-    all of them are stacked in A (2n x 4) and A X_w = 0 is solved by SVD.
-    A camera that does not see the point contributes zero rows (no effect).
-    With two cameras it gives exactly the Lab 5 result.
-     -input:
-         vList: list of n (3xN) rays; T_list: list of n (4x4) T_w_c;
-         valid: (n x N) bool, which cameras see each point (>= 2 per point).
-     -output:
-         X_w: (4xN) homogeneous points in W (last row = 1).
-    """
-    n, N = valid.shape
-    A = np.zeros((N, 2 * n, 4))
-    for c, (vc, T) in enumerate(zip(vList, T_list)):
-        T_cw = cvl.invert_transform(T)
-        Pi_sym, Pi_perp = cvl.planesFromRay(vc)
-        A[:, 2 * c] = ((T_cw.T @ Pi_sym) * valid[c]).T
-        A[:, 2 * c + 1] = ((T_cw.T @ Pi_perp) * valid[c]).T
-    _, _, Vt = np.linalg.svd(A)                   # one SVD per point (batched)
-    X_w = Vt[:, -1, :].T
-    return X_w / X_w[3]
-
-
-def triangulationQuality(X_w, vList, T_list, valid):
-    """
-    Per point checks used to filter the map:
-        inFront:  in front along its ray (dot(X_c, v) > 0) in EVERY observing camera
-        maxRes:   largest angular residual over the observing cameras (rad)
-        maxAngle: largest triangulation angle over the pairs of observing cameras (deg)
-     -input:  as triangulateRaysPlanesN, plus X_w (4xN).
-     -output: inFront (N,) bool, maxRes (N,), maxAngle (N,).
-    """
-    n, N = valid.shape
-    inFront, maxRes, maxAngle = np.ones(N, bool), np.zeros(N), np.zeros(N)
-    for c, (vc, T) in enumerate(zip(vList, T_list)):
-        X_c = cvl.invert_transform(T) @ X_w
-        inFront &= (np.sum(X_c[:3] * vc, axis=0) > 0) | ~valid[c]
-        maxRes = np.where(valid[c], np.maximum(maxRes, angularResiduals(X_w, T, vc)), maxRes)
-    for a in range(n):
-        for b in range(a + 1, n):
-            ang = triangulationAngles(X_w, T_list[a], T_list[b])
-            maxAngle = np.where(valid[a] & valid[b], np.maximum(maxAngle, ang), maxAngle)
-    return inFront, maxRes, maxAngle

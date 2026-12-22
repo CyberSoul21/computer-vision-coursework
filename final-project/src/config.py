@@ -24,39 +24,32 @@ def stepDir(name):
     return d
 
 
-# ------------------------------------------------------------------ general
-SEED = 0                    # every random process (RANSAC) uses it -> reproducible
+SEED = 0
 
-# ------------------------------------------------------------------ s02 matching
-SP_MAX_KEYPOINTS       = 2048    # SuperPoint: max keypoints per image
-SP_DETECTION_THRESHOLD = 0.0001#0.0005  # SuperPoint default
-SP_RESIZE              = 1350#1024    # long edge used by SuperPoint; keypoints are mapped
-                                 # back to full resolution (1350x1012) by LightGlue
-LG_FILTER_THRESHOLD    = 0.05#0.1     # LightGlue: minimum match confidence (default)
+# s02: SuperPoint and LightGlue
+SP_MAX_KEYPOINTS = 2048
+SP_DETECTION_THRESHOLD = 0.0001
+SP_RESIZE = 1350             # long edge, in pixels
+LG_FILTER_THRESHOLD = 0.05
 
-# ------------------------------------------------------------------ s03 unprojection
-RAYS_PLOT_IMAGE = 0      # image shown in rays3D.png (0 = old image)
-RAYS_PLOT_N     = 300    # rays drawn in 3D (random subset with SEED, so the plot is readable)
-PINHOLE_REF_DEG = 45     # half-angle of the reference cone (roughly a normal pinhole camera)
+# s04: RANSAC and initial pair selection
+ESS_THRESHOLD_PX = 2.0       # angular tolerance = centre pixels / fx
+ESS_RANSAC_P = 0.999
+ESS_MAX_ATTEMPTS = 20000
+MIN_PAIR_INLIERS = 30        # minimum for a graph edge
+INIT_MIN_INLIERS = 100
+INIT_MIN_PARALLAX_DEG = 2.0  # approximate, after fitting a pure rotation
 
-# ------------------------------------------------------------------ s04 essential matrix
-ESS_THRESHOLD_PX      = 2.0    # RANSAC inlier threshold, in pixels at the image centre
-                               # (converted to radians: thr = ESS_THRESHOLD_PX / fx)
-ESS_RANSAC_P          = 0.999  # probability of drawing one outlier-free sample
-ESS_MAX_ATTEMPTS      = 20000
-MIN_PAIR_INLIERS      = 30     # below this, a pair is not an edge of the match graph
-INIT_MIN_INLIERS      = 100    # initial pair: minimum inliers ...
-INIT_MIN_PARALLAX_DEG = 2.0    # ... and minimum median parallax (deg)
-N_EPIPOLAR_CURVES     = 10     # curves drawn in initPair_epipolar.png
+# s05 and s07: tracks and two-view triangulation
+MIN_TRACK_LENGTH = 2
+TRI_MAX_RESIDUAL_PX = 2.0    # same centre-pixel convention, in both views
+MIN_TRI_ANGLE_DEG = 1.5
 
-# ------------------------------------------------------------------ s05 feature tracks
-MIN_TRACK_LENGTH  = 2      # tracks seen in fewer images are discarded
-TRACK_PATCH_HALF  = 40     # trackExample.png: half size (px) of the patch around each keypoint
-
-# ------------------------------------------------------------------ s06 relative pose
-LOW_TRI_ANGLE_DEG = 1.0    # statistics: % of points with a triangulation angle below this
-PLOT_PERCENTILE   = 95     # 3D plots: axis limits from this percentile of the points (far points off-plot)
-
-# ------------------------------------------------------------------ s07 triangulation
-TRI_MAX_RESIDUAL_PX = 2.0  # max angular residual in every observing camera (px at the centre, /fx -> rad)
-MIN_TRI_ANGLE_DEG   = 1.5  # min (largest) triangulation angle between observing cameras (COLMAP default)
+# Figures and diagnostics only
+RAYS_PLOT_IMAGE = 0
+RAYS_PLOT_N = 300
+PINHOLE_REF_DEG = 45
+N_EPIPOLAR_CURVES = 10
+TRACK_PATCH_HALF = 40
+LOW_TRI_ANGLE_DEG = 1.0
+PLOT_PERCENTILE = 95
