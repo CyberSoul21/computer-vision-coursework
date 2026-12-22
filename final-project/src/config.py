@@ -46,5 +46,4 @@ ESS_MAX_ATTEMPTS      = 20000
 MIN_PAIR_INLIERS      = 30     # below this, a pair is not an edge of the match graph
 INIT_MIN_INLIERS      = 100    # initial pair: minimum inliers ...
 INIT_MIN_PARALLAX_DEG = 2.0    # ... and minimum median parallax (deg)
-N_SHUFFLES            = 10     # old-new diagnostic: shuffled runs for the chance level
 N_EPIPOLAR_CURVES     = 10     # curves drawn in initPair_epipolar.png
