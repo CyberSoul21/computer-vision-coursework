@@ -1,0 +1,8 @@
+step,time_s
+s01_dataset,6.0
+s02_matching,19.2
+s03_unprojection,4.9
+s04_essential_matrix_thread,71.4
+s05_feature_tracks,1.2
+s06_relative_pose,0.9
+s07_triangulation,1.3

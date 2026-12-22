@@ -1,0 +1,2 @@
+image_world,image_2,inliers,in_front,rotation_deg,centre2_x,centre2_y,centre2_z,baseline_vs_optical_axis_deg,median_tri_angle_deg,tri_angle_below_1.0deg_%,median_residual_deg,median_residual_centre_px
+newCol_8,newCol_9,200,200,2.43,-0.0164,0.0191,-0.9997,1.4,7.03,6.0,0.0327,0.41
