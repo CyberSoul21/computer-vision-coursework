@@ -423,3 +423,17 @@ def plotBAErrors(errBefore, errAfter, fileName):
     ax.set_title('Two-view fisheye bundle adjustment')
     ax.legend()
     return saveFigure(fig, fileName)
+
+
+def plotPoseErrors(before, after, inliers, threshold, fileName):
+    """Compare pose errors for all candidate observations, including rejected ones."""
+    fig, ax = plt.subplots(figsize=(9, 4))
+    ids = np.arange(len(after))
+    ax.scatter(ids, before, marker='x', color='grey', label='EPnP')
+    ax.scatter(ids[inliers], after[inliers], color='green', label='Refined inliers')
+    ax.scatter(ids[~inliers], after[~inliers], color='tomato', label='Rejected')
+    ax.axhline(threshold, ls='--', color='black', label=f'{threshold:g} px threshold')
+    ax.set_xlabel('Observation index')
+    ax.set_ylabel('Reprojection error (px)')
+    ax.legend()
+    return saveFigure(fig, fileName)

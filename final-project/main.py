@@ -20,6 +20,7 @@ STEPS = [
     's06_relative_pose',
     's07_triangulation',
     's08_bundle_adjustment',
+    's09_pose_estimation',
 ]
 
 

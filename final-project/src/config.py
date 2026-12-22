@@ -46,6 +46,11 @@ MIN_TRACK_LENGTH = 2
 TRI_MAX_RESIDUAL_PX = 2.0    # same centre-pixel convention, in both views
 MIN_TRI_ANGLE_DEG = 1.5
 
+# s09: EPnP hypotheses and fisheye pose refinement
+PNP_THRESHOLD_PX = 5.0     # centre-equivalent for RANSAC, actual pixels after refinement
+PNP_MIN_INLIERS = 10
+PNP_MAX_ATTEMPTS = 5000
+
 # Figures and diagnostics only
 RAYS_PLOT_IMAGE = 0
 RAYS_PLOT_N = 300

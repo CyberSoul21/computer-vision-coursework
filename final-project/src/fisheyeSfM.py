@@ -5,6 +5,7 @@ fisheyeSfM.py - New functions of the final project: SfM with a fisheye
 Built on top of cvLibrary.py (the lab library): lab functions are reused,
 not copied. Each function says which lab method it adapts.
 """
+import cv2
 import numpy as np
 import scipy.optimize as scOptim
 
@@ -309,3 +310,72 @@ def bundleAdjustmentFisheye(x1Data, x2Data, K, D, T_21_init, X_init):
     T_21_opt = cvl.assemble_transform(R_opt, t_opt)
     X_opt = np.vstack((result.x[5:].reshape(3, nPoints), np.ones(nPoints)))
     return T_21_opt, X_opt, res_initial, result.fun
+
+
+# Camera pose from a fixed map (step 09)
+
+def poseFromRays(X_w, v):
+    """Lab 4 EPnP on forward rays. Return camera-to-world, as in the map."""
+    if np.any(v[2] <= 1e-6):
+        return None
+    xy = (v[:2] / v[2]).T.copy()
+    ok, rvec, t = cv2.solvePnP(X_w[:3].T.copy(), xy, np.eye(3), None,
+                              flags=cv2.SOLVEPNP_EPNP)
+    if not ok or not np.isfinite(rvec).all() or not np.isfinite(t).all():
+        return None
+    R = cvl.thetaToRotationMatrix(rvec.ravel())
+    return cvl.invert_transform(cvl.assemble_transform(R, t))
+
+
+def poseResidualsRays(T_w_c, X_w, v):
+    """Adapt our angular residual to the Lab 3 RANSAC argument order."""
+    return angularResiduals(X_w, T_w_c, v)
+
+
+def resPoseFisheye(Op, X_w, x, K, D):
+    """Pixel residuals for one camera. Only its six pose parameters vary."""
+    T_cw = cvl.assemble_transform(cvl.thetaToRotationMatrix(Op[:3]), Op[3:])
+    projected = cvl.kannalaBrandtProjection(T_cw @ X_w, K, D)
+    return (x[:2] - projected[:2]).T.flatten()
+
+
+def refinePoseFisheye(T_w_c, X_w, x, K, D):
+    """Refine the world-to-camera transform, preserving the map's scale."""
+    T_cw = cvl.invert_transform(T_w_c)
+    theta = cvl.rotationMatrixToTheta(T_cw[:3, :3])
+    initial = np.hstack((theta, T_cw[:3, 3]))
+    result = scOptim.least_squares(resPoseFisheye, initial, args=(X_w, x, K, D),
+                                   method='lm')
+    if not result.success:
+        raise RuntimeError(result.message)
+    R = cvl.thetaToRotationMatrix(result.x[:3])
+    return cvl.invert_transform(cvl.assemble_transform(R, result.x[3:]))
+
+
+def estimatePose(X_w, x, v, K, D, thresholdPx, maxAttempts, seed):
+    """EPnP in Lab 3 RANSAC, then refine and recheck in original fisheye pixels."""
+    if X_w.shape[1] < 4:
+        return None
+    initial, inliers, _ = cvl.ransac(
+        X_w, v, 4, poseFromRays, poseResidualsRays, thresholdPx / K[0, 0],
+        maxAttempts=maxAttempts, seed=seed
+    )
+    if initial is None or inliers.sum() < 4:
+        return None
+
+    pose = initial
+    for _ in range(3):
+        pose = refinePoseFisheye(pose, X_w[:, inliers], x[:, inliers], K, D)
+        X_c = cvl.invert_transform(pose) @ X_w
+        projected = cvl.kannalaBrandtProjection(X_c, K, D)
+        errors = np.linalg.norm(x[:2] - projected[:2], axis=0)
+        updated = positiveDepth(X_c, v) & (errors < thresholdPx)
+        if updated.sum() < 4:
+            return None
+        if np.array_equal(updated, inliers):
+            break
+        inliers = updated
+
+    x0 = cvl.kannalaBrandtProjection(cvl.invert_transform(initial) @ X_w, K, D)
+    before = np.linalg.norm(x[:2] - x0[:2], axis=0)
+    return pose, inliers, before, errors
