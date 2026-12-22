@@ -13,6 +13,7 @@ NEW_DIR     = DATA_DIR / 'new'
 CALIB_FILE  = DATA_DIR / 'calib.yaml'
 RESULTS_DIR = ROOT / 'results'
 TABLES_DIR  = RESULTS_DIR / 'tables'
+TABLES_DIR.mkdir(parents=True, exist_ok=True)          # tables of every step (slides)
 FIGURES_DIR = ROOT / 'presentation' / 'figures'
 
 
@@ -47,3 +48,15 @@ MIN_PAIR_INLIERS      = 30     # below this, a pair is not an edge of the match 
 INIT_MIN_INLIERS      = 100    # initial pair: minimum inliers ...
 INIT_MIN_PARALLAX_DEG = 2.0    # ... and minimum median parallax (deg)
 N_EPIPOLAR_CURVES     = 10     # curves drawn in initPair_epipolar.png
+
+# ------------------------------------------------------------------ s05 feature tracks
+MIN_TRACK_LENGTH  = 2      # tracks seen in fewer images are discarded
+TRACK_PATCH_HALF  = 40     # trackExample.png: half size (px) of the patch around each keypoint
+
+# ------------------------------------------------------------------ s06 relative pose
+LOW_TRI_ANGLE_DEG = 1.0    # statistics: % of points with a triangulation angle below this
+PLOT_PERCENTILE   = 95     # 3D plots: axis limits from this percentile of the points (far points off-plot)
+
+# ------------------------------------------------------------------ s07 triangulation
+TRI_MAX_RESIDUAL_PX = 2.0  # max angular residual in every observing camera (px at the centre, /fx -> rad)
+MIN_TRI_ANGLE_DEG   = 1.5  # min (largest) triangulation angle between observing cameras (COLMAP default)
