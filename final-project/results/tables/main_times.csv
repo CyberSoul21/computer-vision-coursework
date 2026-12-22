@@ -1,8 +1,0 @@
-step,time_s
-s01_dataset,12.1
-s02_matching,1843.0
-s03_unprojection,7.0
-s04_essential_matrix,1972.6
-s05_feature_tracks,1.7
-s06_relative_pose,1.0
-s07_triangulation,1.2

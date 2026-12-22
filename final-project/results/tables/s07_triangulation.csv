@@ -1,2 +1,0 @@
-image_world,image_2,candidate_tracks,removed_behind,removed_residual,removed_angle,map_points,points_seen_in_3+_images,median_residual_centre_px,median_residual_deg,median_tri_angle_deg,median_reprojection_px,reprojection_rmse_px
-newCol_20,newCol_22,168,3,30,14,121,78,0.488,0.0384,3.17,0.478,0.685

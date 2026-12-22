@@ -36,9 +36,10 @@ LG_FILTER_THRESHOLD = 0.05
 ESS_THRESHOLD_PX = 2.0       # angular tolerance = centre pixels / fx
 ESS_RANSAC_P = 0.999
 ESS_MAX_ATTEMPTS = 20000
+ESS_WORKERS = 30             # parallel step 04 only, use 1 for sequential execution
 MIN_PAIR_INLIERS = 30        # minimum for a graph edge
 INIT_MIN_INLIERS = 100
-INIT_MIN_PARALLAX_DEG = 2.0  # approximate, after fitting a pure rotation
+INIT_MIN_PARALLAX_DEG = 4.0  # approximate, after fitting a pure rotation
 
 # s05 and s07: tracks and two-view triangulation
 MIN_TRACK_LENGTH = 2

@@ -15,7 +15,7 @@ STEPS = [
     's01_dataset',
     's02_matching',
     's03_unprojection',
-    's04_essential_matrix',
+    's04_essential_matrix_thread',
     's05_feature_tracks',
     's06_relative_pose',
     's07_triangulation',
