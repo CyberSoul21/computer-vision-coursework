@@ -11,7 +11,7 @@ import s05_feature_tracks
 import s08_bundle_adjustment
 from tableUtils import saveTable
 
-OUT_DIR = cfg.stepDir('s09_pose_estimation')
+OUT_DIR = cfg.stepDir('s09_pose_estimation', cfg.MAP_DIR)
 
 
 def run(show=False):
@@ -60,7 +60,7 @@ def run(show=False):
         'image': names[k], 'correspondences': len(idx), 'inliers': inliers.sum(),
         'threshold_px': cfg.PNP_THRESHOLD_PX, 'within_3px': (after[inliers] <= 3).sum(),
         'rmse_before_px': round(rmseBefore, 4), 'rmse_after_px': round(rmseAfter, 4)
-    }], cfg.TABLES_DIR / 's09_pose_estimation.csv')
+    }], cfg.MAP_TABLES_DIR / 's09_pose_estimation.csv')
 
     poses = scene['T_w_c']
     i, j = scene['initPair']

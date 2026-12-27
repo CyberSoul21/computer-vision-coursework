@@ -12,7 +12,7 @@ import s05_feature_tracks
 import s06_relative_pose
 from tableUtils import saveTable
 
-OUT_DIR = cfg.stepDir('s07_triangulation')
+OUT_DIR = cfg.stepDir('s07_triangulation', cfg.MAP_DIR)
 
 
 def run(show=False):
@@ -77,7 +77,7 @@ def run(show=False):
         'median_tri_angle_deg': round(np.median(angle[keep]), 2),
         'median_reprojection_px': round(np.median(errors), 3),
         'reprojection_rmse_px': round(rmse, 3),
-    }], cfg.TABLES_DIR / 's07_triangulation.csv')
+    }], cfg.MAP_TABLES_DIR / 's07_triangulation.csv')
 
     images = {k: s01_dataset.loadImage(ds['paths'][k]) for k in (i, j)}
     pu.plotMap(X_w, candidates[:, ~keep], angle[keep], poses, names, OUT_DIR / 'map3D.png')

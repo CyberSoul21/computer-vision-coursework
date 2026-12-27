@@ -14,7 +14,7 @@ import s06_relative_pose
 import s07_triangulation
 from tableUtils import saveTable
 
-OUT_DIR = cfg.stepDir('s08_bundle_adjustment')
+OUT_DIR = cfg.stepDir('s08_bundle_adjustment', cfg.MAP_DIR)
 
 
 def run(show=False):
@@ -71,7 +71,7 @@ def run(show=False):
         'rmse_before_px': round(rmseBefore, 4), 'rmse_after_px': round(rmseAfter, 4),
         'median_before_px': round(np.median(before), 4),
         'median_after_px': round(np.median(after), 4), 'time_s': round(elapsed, 3)
-    }], cfg.TABLES_DIR / 's08_bundle_adjustment.csv')
+    }], cfg.MAP_TABLES_DIR / 's08_bundle_adjustment.csv')
 
     print(f'{names[i]} and {names[j]}: {len(trackIds)} points, BA took {elapsed:.2f} s')
     print(f'Reprojection RMSE: {rmseBefore:.4f} -> {rmseAfter:.4f} px')

@@ -17,11 +17,29 @@ TABLES_DIR.mkdir(parents=True, exist_ok=True)          # tables of every step (s
 FIGURES_DIR = ROOT / 'presentation' / 'figures'
 
 
-def stepDir(name):
+def stepDir(name, root=None):
     """Output folder of a step (created if missing), e.g. stepDir('s01_dataset')."""
-    d = RESULTS_DIR / name
+    d = (root or RESULTS_DIR) / name
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+# Steps 06–11 share the baseline folders unless a separate experiment is requested.
+INITIAL_PAIR_OVERRIDE = None
+MAP_DIR = RESULTS_DIR
+MAP_TABLES_DIR = TABLES_DIR
+
+
+def useInitialPair(i, j, triAngle=None):
+    """Select the experiment before importing steps 06–11."""
+    global INITIAL_PAIR_OVERRIDE, MAP_DIR, MAP_TABLES_DIR, MIN_TRI_ANGLE_DEG
+    INITIAL_PAIR_OVERRIDE = (i, j)
+    if triAngle is None:
+        MAP_DIR = stepDir(f's11b_pair_{i}_{j}')
+    else:
+        MIN_TRI_ANGLE_DEG = triAngle
+        MAP_DIR = stepDir(f's11c_pair_{i}_{j}_angle_{triAngle}')
+    MAP_TABLES_DIR = stepDir('tables', MAP_DIR)
 
 
 SEED = 0
@@ -40,6 +58,11 @@ ESS_WORKERS = 30             # parallel step 04 only, use 1 for sequential execu
 MIN_PAIR_INLIERS = 30        # minimum for a graph edge
 INIT_MIN_INLIERS = 100
 INIT_MIN_PARALLAX_DEG = 4.0  # approximate, after fitting a pure rotation
+
+# s04b: view-graph loop consistency
+LOOP_MAX_DEG = 1.0                 # rotation loop error R_bc R_ab vs R_ac
+LOOP_MIN_TRIPLETS = 1              # consistent triplets needed to keep an edge
+LOOP_INIT_MIN_PARALLAX_DEG = 1.5   # replaces INIT_MIN_PARALLAX_DEG (13-17 has <= 1.57 deg)
 
 # s05 and s07: tracks and two-view triangulation
 MIN_TRACK_LENGTH = 2

@@ -292,6 +292,21 @@ def plotEpipolarCurves(img1, img2, x1, x2, v1, E, K, D, nCurves, title, fileName
     return saveFigure(fig, fileName)
 
 
+# s04b_view_graph
+
+def plotLoopErrors(errors, maxDeg, fileName):
+    """Histogram of the triplet rotation loop errors and the acceptance threshold."""
+    fig, ax = plt.subplots(figsize=(8, 4))
+    top = np.percentile(errors, 95) if len(errors) else 1.0
+    ax.hist(np.clip(errors, 0, top), bins=40, color='steelblue')
+    ax.axvline(maxDeg, ls='--', color='black', label=f'{maxDeg:g} deg threshold')
+    ax.set_xlabel(f'Rotation loop error (deg, clipped at the 95th percentile = {top:.1f})')
+    ax.set_ylabel('Triplets')
+    ax.set_title(f'{len(errors)} triplets, {np.sum(np.asarray(errors) < maxDeg)} consistent')
+    ax.legend()
+    return saveFigure(fig, fileName)
+
+
 # s05_feature_tracks
 
 def plotTrackLengths(lengths, fileName):
@@ -412,7 +427,7 @@ def plotReprojection(X_w, T_w_c, kpIdx, xData, images, K, D, names, fileName,
 
 # s08_bundle_adjustment
 
-def plotBAErrors(errBefore, errAfter, fileName):
+def plotBAErrors(errBefore, errAfter, fileName, title='Two-view fisheye bundle adjustment'):
     """Compare Euclidean pixel errors using the same histogram bins."""
     fig, ax = plt.subplots(figsize=(8, 5))
     bins = np.histogram_bin_edges(np.hstack((errBefore, errAfter)), bins=30)
@@ -420,7 +435,7 @@ def plotBAErrors(errBefore, errAfter, fileName):
     ax.hist(errAfter, bins=bins, alpha=0.6, color='steelblue', label='After BA')
     ax.set_xlabel('Reprojection error (px)')
     ax.set_ylabel('Number of observations')
-    ax.set_title('Two-view fisheye bundle adjustment')
+    ax.set_title(title)
     ax.legend()
     return saveFigure(fig, fileName)
 
@@ -436,4 +451,47 @@ def plotPoseErrors(before, after, inliers, threshold, fileName):
     ax.set_xlabel('Observation index')
     ax.set_ylabel('Reprojection error (px)')
     ax.legend()
+    return saveFigure(fig, fileName)
+
+
+def plotMapExpansion(X_initial, X_new, poses, names, fileName):
+    """Distinguish the original map from points added by the third camera."""
+    fig = plt.figure(figsize=(9, 7))
+    ax = fig.add_subplot(projection='3d')
+    for k, T in poses.items():
+        drawRefSystem(ax, T, '-', names[k])
+    ax.scatter(*X_initial[:3], s=8, color='steelblue', label=f'Initial ({X_initial.shape[1]})')
+    ax.scatter(*X_new[:3], s=15, color='darkorange', label=f'New ({X_new.shape[1]})')
+    setAxes3D(ax, np.hstack((X_initial, X_new)), list(poses.values()))
+    ax.set_title('Three-camera map before joint optimisation')
+    ax.legend()
+    return saveFigure(fig, fileName)
+
+
+def plotOptimisedMap(X_w, poses, names, fileName):
+    """Show the jointly optimised cameras and points in the original world frame."""
+    fig = plt.figure(figsize=(9, 7))
+    ax = fig.add_subplot(projection='3d')
+    for k, T in poses.items():
+        drawRefSystem(ax, T, '-', names[k])
+    ax.scatter(*X_w[:3], s=10, color='steelblue')
+    setAxes3D(ax, X_w, list(poses.values()))
+    ax.set_title(f'After bundle adjustment: {len(poses)} cameras, {X_w.shape[1]} points')
+    return saveFigure(fig, fileName)
+
+
+def plotReconstructionProgress(history, fileName):
+    """Show map growth and the effect of each global adjustment."""
+    cameras = [row['cameras'] for row in history]
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4))
+    left.plot(cameras, [row['points'] for row in history], 'o-')
+    left.set_ylabel('Reconstructed points')
+    right.plot(cameras, [row['rmse_before_px'] for row in history], 'o-', label='Before BA')
+    right.plot(cameras, [row['rmse_after_px'] for row in history], 'o-', label='After BA')
+    right.set_ylabel('Reprojection RMSE (px)')
+    right.legend()
+    for ax in (left, right):
+        ax.set_xticks(cameras)
+        ax.set_xlabel('Registered cameras')
+        ax.grid(alpha=0.25)
     return saveFigure(fig, fileName)

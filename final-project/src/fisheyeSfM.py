@@ -5,9 +5,13 @@ fisheyeSfM.py - New functions of the final project: SfM with a fisheye
 Built on top of cvLibrary.py (the lab library): lab functions are reused,
 not copied. Each function says which lab method it adapts.
 """
+import collections
+import itertools
+
 import cv2
 import numpy as np
 import scipy.optimize as scOptim
+from scipy.sparse import lil_matrix
 
 import cvLibrary as cvl
 
@@ -146,6 +150,85 @@ def epipolarCurve(E_21, v1, K, D, nSamples=720, minCos=0.02):
     x = cvl.kannalaBrandtProjection(d, K, D)[:2]
     x[:, d[2] <= minCos] = np.nan
     return x
+
+
+#########################################################################
+#--View-graph loop consistency (step 4b)
+#########################################################################
+def relativeRotations(pairs, v):
+    """
+    Relative rotation of every graph edge from its E (recoverPoseFromRays, i.e.
+    Lab 3 recoverPoseFromEssential with ray cheirality).
+     -input:
+         pairs: dict (i, j) -> (E_ji, idx), idx (Nx2) inlier keypoint indices.
+         v: list of (3xN) rays per image.
+     -output:
+         R: dict (i, j) -> (3x3) R_ji, rotation from camera i to camera j.
+    """
+    R = {}
+    for (i, j), (E, idx) in pairs.items():
+        with np.errstate(divide='ignore', invalid='ignore'):
+            best, candidates = recoverPoseFromRays(E, v[i][:, idx[:, 0]], v[j][:, idx[:, 1]])
+        R[i, j] = candidates[best][0][:3, :3]
+    return R
+
+
+def tripletLoopErrors(R):
+    """
+    Rotation loop error of every triplet a < b < c whose three edges exist:
+    angle between R_cb R_ba (a -> b -> c) and R_ca (a -> c), with Lab 3
+    cvl.rotationError. Zero for a rigid scene and exact pairwise rotations.
+     -input:  R: dict (i, j) -> R_ji with i < j.
+     -output: list of (a, b, c, error_deg).
+    """
+    edges = set(R)
+    nodes = sorted({k for e in edges for k in e})
+    loops = []
+    for a, b, c in itertools.combinations(nodes, 3):
+        if (a, b) in edges and (b, c) in edges and (a, c) in edges:
+            err = cvl.rotationError(R[b, c] @ R[a, b], R[a, c])
+            loops.append((a, b, c, float(err)))
+    return loops
+
+
+def largestComponent(edges):
+    """Edges of the largest connected component of the graph (union-find)."""
+    parent = {}
+
+    def find(k):
+        parent.setdefault(k, k)
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for i, j in edges:
+        parent[find(i)] = find(j)
+    roots = collections.Counter(find(k) for k in list(parent))
+    if not roots:
+        return set()
+    best = roots.most_common(1)[0][0]
+    return {e for e in edges if find(e[0]) == best}
+
+
+def filterViewGraph(edges, loops, maxDeg, minTriplets=1):
+    """
+    Keep the edges that close at least minTriplets triplets with loop error
+    below maxDeg, then the largest connected component of those edges.
+     -input:
+         edges: iterable of (i, j) graph edges (i < j).
+         loops: output of tripletLoopErrors.
+     -output:
+         kept: set of (i, j) edges.
+         nGood: dict (i, j) -> number of consistent triplets of that edge.
+    """
+    nGood = {e: 0 for e in edges}
+    for a, b, c, err in loops:
+        if err < maxDeg:
+            for e in ((a, b), (b, c), (a, c)):
+                nGood[e] += 1
+    kept = largestComponent({e for e, n in nGood.items() if n >= minTriplets})
+    return kept, nGood
 
 
 #########################################################################
@@ -379,3 +462,132 @@ def estimatePose(X_w, x, v, K, D, thresholdPx, maxAttempts, seed):
     x0 = cvl.kannalaBrandtProjection(cvl.invert_transform(initial) @ X_w, K, D)
     before = np.linalg.norm(x[:2] - x0[:2], axis=0)
     return pose, inliers, before, errors
+
+
+# Step 10A: Lab 5 triangulation with two or more cameras
+
+def triangulateRaysPlanesN(rays, poses):
+    """Triangulate one point from unit rays and camera-to-world poses."""
+    rows = []
+    for ray, T_wc in zip(rays, poses, strict=True):
+        # Each ray is the intersection of two planes. Express both in the world.
+        T_cw = cvl.invert_transform(T_wc)
+        for plane in cvl.planesFromRay(ray):
+            rows.append((T_cw.T @ plane).ravel())
+
+    if len(rows) < 4:
+        return None
+    _, s, Vt = np.linalg.svd(rows)
+    X = Vt[-1]
+    if s[2] < 1e-12 or abs(X[3]) < 1e-12:
+        return None
+    return (X / X[3]).reshape(4, 1)
+
+
+def triangulateNewPoints(tracks, candidates, poses, rays, maxError, minAngle):
+    """Keep tracks with positive depths, small errors (rad) and enough parallax (deg)."""
+    points, ids = [], []
+    for track in candidates:
+        cameras = [k for k in poses if tracks[track, k] >= 0]
+        views = [poses[k] for k in cameras]
+        bearings = [rays[k][:, tracks[track, k]] for k in cameras]
+
+        X = triangulateRaysPlanesN(bearings, views)
+        if X is None:
+            continue
+
+        # A small angle to the observed ray also guarantees positive depth.
+        errors = [angularResiduals(X, T, v[:, None])[0] for T, v in zip(views, bearings)]
+        if not np.all(np.array(errors) < maxError):
+            continue
+
+        # At least one pair must give a well-conditioned depth estimate.
+        angles = [triangulationAngles(X, A, B)[0] for A, B in itertools.combinations(views, 2)]
+        if max(angles) >= minAngle:
+            points.append(X)
+            ids.append(track)
+
+    X_new = np.hstack(points) if points else np.empty((4, 0))
+    return X_new, np.array(ids, dtype=int)
+
+
+# Step 10B: Lab 4 N-view BA with Lab 5 projection and missing observations.
+
+def packParamsFisheyeNViews(poses, X_w):
+    """Camera 1 defines the world. Camera 2 fixes scale with a unit baseline."""
+    params = []
+    for i, T_wc in enumerate(poses[1:], start=1):
+        T_cw = cvl.invert_transform(T_wc)
+        params.append(cvl.rotationMatrixToTheta(T_cw[:3, :3]))
+        t = T_cw[:3, 3]
+        params.append(cvl.anglesFromUnitVector(t) if i == 1 else t)
+    # Store xyz together for each point, matching the Jacobian column order.
+    params.append(X_w[:3].T.flatten())
+    return np.concatenate(params)
+
+
+def unpackParamsFisheyeNViews(Op, nCams):
+    """Return world-to-camera transforms and homogeneous world points."""
+    transforms = [np.eye(4)]
+    start = 0
+    for i in range(1, nCams):
+        R = cvl.thetaToRotationMatrix(Op[start:start + 3])
+        start += 3
+        if i == 1:
+            t = cvl.unitVectorFromAngles(Op[start:start + 2])
+            start += 2
+        else:
+            t = Op[start:start + 3]
+            start += 3
+        transforms.append(cvl.assemble_transform(R, t))
+
+    xyz = Op[start:].reshape(-1, 3).T
+    return transforms, np.vstack((xyz, np.ones(xyz.shape[1])))
+
+
+def resBundleFisheyeNViews(Op, views, K, D):
+    """Each view contains the visible point columns and their measured pixels."""
+    transforms, X_w = unpackParamsFisheyeNViews(Op, len(views))
+    residuals = []
+    for T_cw, (cols, pixels) in zip(transforms, views):
+        projected = cvl.kannalaBrandtProjection(T_cw @ X_w[:, cols], K, D)
+        residuals.append((pixels - projected[:2]).T)
+    return np.vstack(residuals).flatten()
+
+
+def bundleSparsity(views, nPoints):
+    """Each pair of pixel residuals depends on one camera and one 3D point."""
+    nObs = sum(len(cols) for cols, _ in views)
+    nPose = 5 + 6 * (len(views) - 2)
+    A = lil_matrix((2 * nObs, nPose + 3 * nPoints), dtype=int)
+    row = start = 0
+    for i, (cols, _) in enumerate(views):
+        width = 0 if i == 0 else (5 if i == 1 else 6)
+        for point in cols:
+            xyz = nPose + 3 * point
+            A[row:row + 2, start:start + width] = 1
+            A[row:row + 2, xyz:xyz + 3] = 1
+            row += 2
+        start += width
+    return A.tocsr()
+
+
+def bundleAdjustmentFisheyeNViews(poses, X_w, views, K, D):
+    """Optimise verified observations in camera order, returning camera-to-world poses."""
+    if not np.allclose(poses[0], np.eye(4)) or not np.isclose(np.linalg.norm(poses[1][:3, 3]), 1):
+        raise ValueError('Expected the world camera first and a unit baseline second.')
+
+    initial = packParamsFisheyeNViews(poses, X_w)
+    args = (views, K, D)
+    before = resBundleFisheyeNViews(initial, *args)
+    result = scOptim.least_squares(
+        resBundleFisheyeNViews, initial, args=args, method='trf',
+        jac_sparsity=bundleSparsity(views, X_w.shape[1]), x_scale='jac',
+        loss='soft_l1', f_scale=1.0, max_nfev=200
+    )
+    if not result.success:
+        raise RuntimeError(result.message)
+
+    transforms, points = unpackParamsFisheyeNViews(result.x, len(views))
+    refined = [cvl.invert_transform(T) for T in transforms]
+    return refined, points, before.reshape(-1, 2), result.fun.reshape(-1, 2)

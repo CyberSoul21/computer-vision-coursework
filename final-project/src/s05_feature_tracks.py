@@ -8,7 +8,7 @@ import fisheyeSfM as fs
 import plotUtils as pu
 import s01_dataset
 import s02_matching
-import s04_essential_matrix
+import s04b_view_graph
 from tableUtils import saveTable
 
 OUT_DIR = cfg.stepDir('s05_feature_tracks')
@@ -18,8 +18,8 @@ def run(show=False):
     ds = s01_dataset.load(withImages=False)
     names, isOld = ds['names'], ds['isOld']
     xData = s02_matching.loadKeypoints()
-    pairInliers = s04_essential_matrix.loadInliers()
-    i0, j0 = s04_essential_matrix.loadInitialPair()
+    pairInliers = s04b_view_graph.loadInliers()
+    i0, j0 = s04b_view_graph.loadInitialPair()
     nImages = len(names)
     newIdx = np.flatnonzero(~isOld).tolist()
 
