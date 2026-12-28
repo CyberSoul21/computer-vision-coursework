@@ -1,0 +1,2 @@
+image,correspondences,inliers,threshold_px,within_3px,rmse_before_px,rmse_after_px
+newCol_24,33,18,5.0,12,3.9802,2.7216

@@ -1,0 +1,12 @@
+cameras_before,image,matches,inliers,status
+3,newCol_23,29,18,registered
+4,newCol_25,36,18,The maximum number of function evaluations is exceeded.
+4,newCol_26,27,12,The maximum number of function evaluations is exceeded.
+4,newCol_9,21,7,insufficient pose support
+4,newCol_18,10,0,insufficient pose support
+4,newCol_8,8,0,too few matches
+4,newCol_17,5,0,too few matches
+4,newCol_15,4,0,too few matches
+4,newCol_14,3,0,too few matches
+4,newCol_16,3,0,too few matches
+4,newCol_13,2,0,too few matches
