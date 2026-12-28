@@ -1,2 +1,0 @@
-cameras,points,observations,rmse_before_px,rmse_after_px,median_before_px,median_after_px,max_after_px
-4,250,540,0.9843,0.9843,0.6386,0.6386,4.9374

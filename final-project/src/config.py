@@ -60,7 +60,7 @@ INIT_MIN_INLIERS = 100
 INIT_MIN_PARALLAX_DEG = 4.0  # approximate, after fitting a pure rotation
 
 # s04b: view-graph loop consistency
-LOOP_MAX_DEG = 1.0                 # rotation loop error R_bc R_ab vs R_ac
+LOOP_MAX_DEG = 2.25                 # rotation loop error R_bc R_ab vs R_ac
 LOOP_MIN_TRIPLETS = 1              # consistent triplets needed to keep an edge
 LOOP_INIT_MIN_PARALLAX_DEG = 1.5   # replaces INIT_MIN_PARALLAX_DEG (13-17 has <= 1.57 deg)
 
