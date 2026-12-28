@@ -1,0 +1,19 @@
+=== SUMMARY  oldCol_5   2026-12-28 01:11   host: berlin.unizar.es
+SP 2048 kp, LG filter 0.05 | ESS 2.0 px, min 30 inliers | LOOP 1.0 deg, init parallax 1.5 deg
+TRI 2.0 px, 1.5 deg | PnP 5.0 px, min 10 inliers, 5000 attempts | seed 0
+--- s02  old keypoints 2048 | old-new matches 811 (mean 28/img) | new-new median 96
+         top: newCol_7 (101, score 0.148), newCol_6 (65, score 0.133), newCol_24 (43, score 0.119), newCol_4 (42, score 0.145), newCol_3 (40, score 0.12)
+--- s03  old theta max 85.06 deg, 4.1 % keypoints beyond 70 deg
+--- s04  406 pairs, 142 graph edges, median inliers 25.0 % (edges) | s04 initial pair (8, 9) (replaced by s04b)
+--- s04b 397 triplets, median loop error 4.26 deg, 23 consistent | kept 45/142 edges, 17 images [8, 9, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28]
+         initial pair 20-21: 219 inliers, parallax 1.58 deg
+--- s05  3402 tracks, max length 14, 17 images with observations
+--- s06  newCol_20-newCol_21: 215/219 in front, rotation 3.0 deg, median tri angle 1.93 deg
+--- s07  141/220 points, RMSE 0.749 px
+--- s08  141 points, RMSE 0.7492 -> 0.7203 px
+--- s09  newCol_22: 31/44 inliers, RMSE 3.8187 -> 2.7805 px
+--- s10  8 cameras [20, 21, 22, 23, 24, 25, 26, 27], 613 points, 1411 obs, RMSE 1.0494 px (median 0.6851, max 4.7719)
+         not registered: newCol_9 (8/28), newCol_15 (6/18), newCol_28 (5/14), newCol_18 (6/12), newCol_14 (0/9), newCol_16 (0/9), newCol_8 (0/8), newCol_17 (0/7), newCol_13 (0/6)
+--- s11  candidates 20 -> inliers 4 / min 10 at 5.0 px -> REJECTED
+         inliers real [4, 4, 5] vs shuffled [4, 4, 4] (seeds 0-2)
+--- times (last main.py run only): s01 6.0, s02 20.4, s03 5.1, s04 71.7, s04b 2.2, s05 1.4, s06 0.7, s07 1.1, s08 2.0, s09 1.0, s10 11.0, s11 1.2 | total 123.8 s
